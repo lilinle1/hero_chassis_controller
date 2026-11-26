@@ -19,29 +19,29 @@ controller:
     back_left_joint: "left_back_wheel_joint"
     back_right_joint: "right_back_wheel_joint"
     pid_lf:
-      p: 0.0
-      i: 0.0
+      p: 0.9
+      i: 0.6
       d: 0.0
       i_clamp_min: -2.0
       i_clamp_max: 2.0
       antiwindup: true
     pid_rf:
-      p: 0.0
-      i: 0.0
+      p: 0.9
+      i: 0.6
       d: 0.0
       i_clamp_min: -2.0
       i_clamp_max: 2.0
       antiwindup: true
     pid_lb:
-      p: 0.0
-      i: 0.0
+      p: 0.9
+      i: 0.6
       d: 0.0
       i_clamp_min: -2.0
       i_clamp_max: 2.0
       antiwindup: true
     pid_rb:
-      p: 0.0
-      i: 0.0
+      p: 0.9
+      i: 0.6
       d: 0.0
       i_clamp_min: -2.0
       i_clamp_max: 2.0
