@@ -14,6 +14,15 @@ controller:
     enable_acc_limit: true
     max_linear_acc: 2.0
     max_angular_acc: 3.0
+    # Thermal protection: k=1 below temp_warn, linear derate to temp_k_min at temp_max,
+    # forced zero output at >= temp_max until temperature < temp_resume.
+    temp_protect_enable: true
+    temp_warn: 55.0
+    temp_max: 75.0
+    temp_resume: 65.0
+    temp_k_min: 0.3
+    temp_timeout: 1.0
+    motor_names: ["left_front_wheel_motor", "right_front_wheel_motor", "left_back_wheel_motor", "right_back_wheel_motor"]
     front_left_joint: "left_front_wheel_joint"
     front_right_joint: "right_front_wheel_joint"
     back_left_joint: "left_back_wheel_joint"

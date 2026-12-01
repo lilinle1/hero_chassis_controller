@@ -4,7 +4,10 @@
 #ifndef HERO_CHASSIS_CONTROLLER_HERO_CHASSIS_CONTROLLER_H
 #define HERO_CHASSIS_CONTROLLER_HERO_CHASSIS_CONTROLLER_H
 
+#include <atomic>
+#include <mutex>
 #include <string>
+#include <vector>
 #include <ros/ros.h>
 #include <controller_interface/controller.h>
 #include <hardware_interface/joint_command_interface.h>
@@ -13,6 +16,7 @@
 #include <geometry_msgs/Vector3Stamped.h>
 #include <geometry_msgs/TransformStamped.h>
 #include <nav_msgs/Odometry.h>
+#include <rm_msgs/ActuatorState.h>
 #include <std_msgs/Float64.h>
 #include <tf/transform_listener.h>
 #include <tf2/LinearMath/Quaternion.h>
@@ -40,6 +44,10 @@ private:
   void computeInverseKinematics(double vx, double vy, double wz);
   void updateOdometry(const ros::Time& time, const ros::Duration& period);
   double applyAccLimit(double target, double current, double max_acc, double dt);
+  void actuatorStateCallback(const rm_msgs::ActuatorState::ConstPtr& msg);
+  void simTempCallback(const std_msgs::Float64::ConstPtr& msg);
+  // Three-stage thermal protection. Returns torque scale k in [0, 1]; 0 means locked.
+  double updateThermalProtection(const ros::Time& time);
 
   hardware_interface::JointHandle front_left_joint_;
   hardware_interface::JointHandle front_right_joint_;
@@ -77,6 +85,28 @@ private:
   double odom_yaw_{0.0};
   std::string odom_frame_{"odom"};
   std::string base_frame_{"base_link"};
+
+  // Thermal protection (<= temp_warn: k=1; temp_warn..temp_max: k 1.0 -> k_min; >= temp_max: lock
+  // until temperature < temp_resume)
+  bool temp_protect_enable_{true};
+  double temp_warn_{55.0};
+  double temp_max_{75.0};
+  double temp_resume_{65.0};
+  double k_min_{0.3};
+  double temp_timeout_{1.0};
+  std::vector<std::string> motor_names_;
+  std::mutex temp_mutex_;
+  double motor_temp_{0.0};          // max temperature of chassis motors (deg C)
+  ros::Time motor_temp_stamp_;      // receive time of the last valid reading
+  double sim_temp_{0.0};
+  ros::Time sim_temp_stamp_;
+  bool thermal_locked_{false};
+  double thermal_k_{1.0};
+  int thermal_pub_div_{0};
+  ros::Subscriber actuator_state_sub_;
+  ros::Subscriber sim_temp_sub_;
+  ros::Publisher thermal_k_pub_;
+  ros::Publisher motor_temp_pub_;
 
   ros::Subscriber cmd_vel_sub_;
   ros::Publisher odom_pub_;

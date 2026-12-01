@@ -13,6 +13,7 @@ set(CATKIN_PACKAGE_DEPENDENCIES
   control_toolbox
   geometry_msgs
   nav_msgs
+  rm_msgs
   tf
   tf2
   tf2_ros
