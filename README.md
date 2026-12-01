@@ -16,7 +16,8 @@
 | **选做 5：逆运动学解算** | ✅ | 订阅 `/cmd_vel` (`geometry_msgs/Twist`)，解算四个麦克纳姆轮期望角速度 |
 | **选做 6：正运动学里程计** | ✅ | 根据四轮实际角速度解算底盘实际速度并积分，发布 `/odom` (`nav_msgs/Odometry`) 并广播 `odom -> base_link` TF 变换 |
 | **选做 7：全局坐标系控制** | ✅ | 使用 `tf::TransformListener::transformVector` 将全局坐标系（`odom`）下的速度指令转换至底盘坐标系（`base_link`），可在配置文件中切换 `base` / `global` 模式 |
-| **选做 8：特色功能** | ✅ | 1. 配置文件可设定底盘线加速度与角加速度限制（斜坡速度规划防打滑）；<br>2. 集成 `teleop_twist_keyboard` 全向键盘控制 |
+| **选做 8：特色功能** | ✅ | 1. 配置文件可设定底盘线加速度与角加速度限制（斜坡速度规划防打滑）；<br>2. 集成 `teleop_twist_keyboard` 全向键盘控制；<br>3. 三段式电机过温保护（线性降额 + 高温锁死 + 滞回恢复） |
+| **实车部署 (`rm_hw`)** | ✅ | 新增实车 CAN 总线/电机映射 (`config/rm_hw.yaml`)、实车 PID 与温控参数 (`config/controllers_real.yaml`) 及实车启动文件 (`launch/hero_real.launch`)，与仿真共用同一控制器插件 |
 
 ---
 
@@ -36,7 +37,56 @@ v_y &= \frac{R}{4} (-\omega_{lf} + \omega_{rf} + \omega_{lb} - \omega_{rb}) \\
 
 ---
 
-## 3. 个人调试心得与工程排错记录 (Troubleshooting & Optimization)
+## 3. 实车配置与三段式电机温控保护 (Real-Robot & Thermal Protection)
+
+### 3.1 实车硬件与控制器配置 (`rm_hw`)
+
+为支持从 Gazebo 仿真无缝迁移至英雄实车底盘，项目新增了实车专用配置与启动文件，与仿真共用同一个 `hero_chassis_controller` 插件：
+
+* **硬件总线与电机映射（`config/rm_hw.yaml`）**：
+  * 使用 `can1` 总线，硬件主循环频率 `1000 Hz`，线程优先级 `95`。
+  * 四个底盘驱动电机均为 `rm_3508`（低通滤波截止频率 `150 Hz`），CAN ID 映射如下：
+    * `left_front_wheel_motor`: `0x204`
+    * `right_front_wheel_motor`: `0x201`
+    * `left_back_wheel_motor`: `0x202`
+    * `right_back_wheel_motor`: `0x203`
+* **实车控制器参数（`config/controllers_real.yaml`）**：
+  * 四轮独立速度环 PID 整定为 `p: 0.9, i: 0.06, d: 0.0`，积分限幅 `[-2.0, 2.0]` 并开启 `antiwindup: true`。
+  * 实车斜坡加速度限制调为更保守的 `max_linear_acc: 2.0`、`max_angular_acc: 3.0`，防止急启停打滑与过流。
+  * 包含完整温控保护参数与 `motor_names` 列表。
+* **实车一键启动（`launch/hero_real.launch`）**：
+  * 加载 `hero.urdf.xacro`、`rm_hw` 官方电机系数 `actuator_coefficient.yaml`、`config/rm_hw.yaml` 与 `config/controllers_real.yaml`，启动 `rm_hw` 节点（替代 Gazebo）并加载 `joint_state_controller` 与 `hero_chassis_controller`。
+
+### 3.2 三段式电机过温保护（控温限制函数）
+
+控制器在 `updateThermalProtection()` 中订阅 `/actuator_states`（`rm_msgs/ActuatorState`），按 `motor_names` 匹配四个底盘电机并忽略已停止（`halted`）的电机，取四轮最高温度 $T$ 计算力矩缩放系数 $k \in [0, 1]$，并将其乘到四轮 PID 输出力矩上：
+
+| 温度区间 | 默认范围 | 保护策略与缩放系数 $k$ |
+| :--- | :---: | :--- |
+| **正常区** | $T \le T_{\text{warn}}$ ($\le 55^\circ\text{C}$) | 全额输出，$k = 1.0$ |
+| **线性降额区** | $T_{\text{warn}} < T < T_{\text{max}}$ ($55^\circ\text{C} \sim 75^\circ\text{C}$) | 线性降额：$k = 1.0 - (1.0 - k_{\min}) \cdot \dfrac{T - T_{\text{warn}}}{T_{\text{max}} - T_{\text{warn}}}$，最低降至 $k_{\min} = 0.3$ |
+| **过温锁死区** | $T \ge T_{\text{max}}$ ($\ge 75^\circ\text{C}$) | 输出强制清零（$k = 0.0$），同时重置四轮 PID 积分器与速度斜坡状态；采用**滞回恢复**，仅当 $T < T_{\text{resume}}$ ($< 65^\circ\text{C}$) 时才解除锁死，避免临界温度反复抖动 |
+
+**关键参数配置（`config/controllers_real.yaml`）**：
+
+| 参数名 | 默认值 | 说明 |
+| :--- | :---: | :--- |
+| `temp_protect_enable` | `true` | 是否启用电机过温保护 |
+| `temp_warn` | `55.0` | 预警/开始线性降额温度（$^\circ\text{C}$） |
+| `temp_max` | `75.0` | 过温锁死阈值（$^\circ\text{C}$） |
+| `temp_resume` | `65.0` | 锁死后允许恢复的滞回阈值（$^\circ\text{C}$），初始化时校验 `temp_warn < temp_resume < temp_max` |
+| `temp_k_min` | `0.3` | 降额区最低力矩缩放系数（需满足 $0 \le k_{\min} \le 1$） |
+| `temp_timeout` | `1.0` | 温度反馈超时时间（秒）；超时或无有效数据时保持上次保护状态（锁死时保持锁死）并节流警告 |
+| `motor_names` | 四轮电机名列表 | 需要监控温度的底盘电机名称，按名称匹配以兼容 `/actuator_states` 顺序变化 |
+
+**工程与调试接口**：
+* **实时性保障**：1000Hz 控制循环中采用 `std::try_to_lock` 非阻塞读取温度缓存，避免回调函数锁阻塞实时控制周期。
+* **状态发布（50Hz 分频）**：发布 `/controller/hero_chassis_controller/motor_temp`（监控到的最高电机温度）与 `/controller/hero_chassis_controller/thermal_k`（当前力矩缩放系数 $k$）。
+* **模拟温度注入**：订阅 `/controller/hero_chassis_controller/sim_temperature`（`std_msgs/Float64`），在 `temp_timeout` 内优先覆盖真实温度反馈，便于无风险演示与验证降额、锁死与恢复流程。
+
+---
+
+## 4. 个人调试心得与工程排错记录 (Troubleshooting & Optimization)
 
 在开发与调试过程中，针对仿真特性与工具链进行了以下工程优化：
 
@@ -51,23 +101,30 @@ v_y &= \frac{R}{4} (-\omega_{lf} + \omega_{rf} + \omega_{lb} - \omega_{rb}) \\
 
 ---
 
-## 4. 编译与运行指南
+## 5. 编译与运行指南
 
-### 4.1 编译与代码规范检查
+### 5.1 编译与代码规范检查
 ```bash
 cd ~/workspace/hero_ws
 catkin build -DCMAKE_BUILD_TYPE=Debug
 catkin build hero_chassis_controller --no-deps --make-args roslint_hero_chassis_controller
 ```
 
-### 4.2 一键启动 Gazebo 仿真与底盘控制器
+### 5.2 一键启动 Gazebo 仿真与底盘控制器
 ```bash
 source ~/workspace/hero_ws/devel/setup.bash
 roslaunch hero_chassis_controller run_simulation_and_controller.launch
 ```
 > 注：Gazebo 默认以暂停模式（`paused:=true`）启动，点击 Gazebo 左下角的 **Play (▶)** 按钮即可开始物理仿真。
 
-### 4.3 键盘遥控与速度指令测试
+### 5.3 实车启动 (`rm_hw`)
+确认 `can1` 接口已正常配置并拉起后，运行实车启动文件：
+```bash
+source ~/workspace/hero_ws/devel/setup.bash
+roslaunch hero_chassis_controller hero_real.launch
+```
+
+### 5.4 键盘遥控与速度指令测试
 开启新终端运行全向键盘控制节点（支持心跳保活发布）：
 ```bash
 source ~/workspace/hero_ws/devel/setup.bash
@@ -79,7 +136,7 @@ rostopic pub -r 20 /cmd_vel geometry_msgs/Twist "linear: {x: 0.6, y: 0.2, z: 0.0
 angular: {x: 0.0, y: 0.0, z: 0.4}"
 ```
 
-### 4.4 状态观测与模式切换
+### 5.5 状态观测、模式切换与温控测试
 * **PID 阶跃响应曲线观测 (`rqt_plot`)**：
   ```bash
   rqt_plot /controller/hero_chassis_controller/lf_target_vel/data /controller/hero_chassis_controller/lf_actual_vel/data
@@ -87,8 +144,17 @@ angular: {x: 0.0, y: 0.0, z: 0.4}"
 * **里程计与 TF 树观测 (`rviz`)**：
   启动 `rviz`，将 `Fixed Frame` 设为 `odom`，添加 `TF` 与 `Odometry`（话题 `/odom`）即可实时观测底盘航位推算轨迹。
 * **底盘坐标系 (`base`) / 全局坐标系 (`global`) 模式切换**：
-  在 `config/controllers.yaml` 中修改 `velocity_mode: "base"` 或 `"global"`，或在运行时动态修改参数：
+  在 `config/controllers.yaml` 或 `config/controllers_real.yaml` 中修改 `velocity_mode: "base"` 或 `"global"`，或在运行时动态修改参数：
   ```bash
   rosparam set /controller/hero_chassis_controller/velocity_mode "global"
   ```
+* **三段式电机温控保护测试与观测**：
+  * 实时观测当前最高电机温度与力矩缩放系数 $k$：
+    ```bash
+    rqt_plot /controller/hero_chassis_controller/motor_temp/data /controller/hero_chassis_controller/thermal_k/data
+    ```
+  * 通过模拟温度话题注入测试温度（例如 `65.0` 触发线性降额、`80.0` 触发过温锁死、降至 `60.0` 以下解除锁死）：
+    ```bash
+    rostopic pub -r 10 /controller/hero_chassis_controller/sim_temperature std_msgs/Float64 "data: 80.0"
+    ```
 
