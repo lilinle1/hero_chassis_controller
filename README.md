@@ -153,7 +153,7 @@ angular: {x: 0.0, y: 0.0, z: 0.4}"
     ```bash
     rqt_plot /controller/hero_chassis_controller/motor_temp/data /controller/hero_chassis_controller/thermal_k/data
     ```
-  * 通过模拟温度话题注入测试温度（例如 `65.0` 触发线性降额、`80.0` 触发过温锁死、降至 `60.0` 以下解除锁死）：
+  * 通过模拟温度话题注入测试温度（例如 `65.0` 触发线性降额、`80.0` 触发过温锁死、降至 `65.0` 以下解除锁死）：
     ```bash
     rostopic pub -r 10 /controller/hero_chassis_controller/sim_temperature std_msgs/Float64 "data: 80.0"
     ```
