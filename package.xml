@@ -24,7 +24,8 @@
   <depend>tf2_geometry_msgs</depend>
   <depend>eigen</depend>
   <depend>rm_description_for_task</depend>
-
+  <exec_depend>rm_hw</exec_depend>
+  
   <export>
     <controller_interface plugin="${prefix}/hero_chassis_controller_plugins.xml"/>
   </export>
