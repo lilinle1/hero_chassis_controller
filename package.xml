@@ -15,6 +15,7 @@
   <depend>forward_command_controller</depend>
   <depend>pluginlib</depend>
   <depend>control_toolbox</depend>
+  <depend>std_msgs</depend>
   <depend>geometry_msgs</depend>
   <depend>nav_msgs</depend>
   <depend>rm_msgs</depend>
@@ -25,7 +26,12 @@
   <depend>eigen</depend>
   <depend>rm_description_for_task</depend>
   <exec_depend>rm_hw</exec_depend>
-  
+  <exec_depend>controller_manager</exec_depend>
+  <exec_depend>joint_state_controller</exec_depend>
+  <exec_depend>robot_state_publisher</exec_depend>
+  <exec_depend>xacro</exec_depend>
+  <exec_depend>teleop_twist_keyboard</exec_depend>
+
   <export>
     <controller_interface plugin="${prefix}/hero_chassis_controller_plugins.xml"/>
   </export>

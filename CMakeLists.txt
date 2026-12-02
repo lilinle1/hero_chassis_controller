@@ -11,6 +11,7 @@ set(CATKIN_PACKAGE_DEPENDENCIES
   forward_command_controller
   pluginlib
   control_toolbox
+  std_msgs
   geometry_msgs
   nav_msgs
   rm_msgs
@@ -38,6 +39,10 @@ include_directories(
 
 add_library(${PROJECT_NAME}
   src/hero_chassis_controller.cpp
+)
+
+add_dependencies(${PROJECT_NAME}
+  ${catkin_EXPORTED_TARGETS}
 )
 
 target_link_libraries(${PROJECT_NAME}

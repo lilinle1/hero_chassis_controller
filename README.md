@@ -56,6 +56,10 @@ v_y &= \frac{R}{4} (-\omega_{lf} + \omega_{rf} + \omega_{lb} - \omega_{rb}) \\
   * 包含完整温控保护参数与 `motor_names` 列表。
 * **实车一键启动（`launch/hero_real.launch`）**：
   * 加载 `hero.urdf.xacro`、`rm_hw` 官方电机系数 `actuator_coefficient.yaml`、`config/rm_hw.yaml` 与 `config/controllers_real.yaml`，启动 `rm_hw` 节点（替代 Gazebo）并加载 `joint_state_controller` 与 `hero_chassis_controller`。
+* **控制器复用性与包依赖设计依据**：
+  * **编译期硬件解耦**：控制器源码仅面向 `hardware_interface::EffortJointInterface` 抽象接口读取轮速与下发力矩，`CMakeLists.txt` 不依赖任何具体硬件或仿真器包（如 `rm_hw` 或 `gazebo_ros_control`），同一份动态库插件由 `pluginlib` 动态加载，天然同时支持 Gazebo 仿真与实车部署。
+  * **仿真与实车区分方式**：仅通过不同的启动与配置文件区分运行环境——仿真使用 `run_simulation_and_controller.launch` + `controllers.yaml`（由 `gazebo_ros_control` 注册 `EffortJointInterface`），实车使用 `hero_real.launch` + `rm_hw.yaml` + `controllers_real.yaml`（由 `rm_hw` 通过 `transmission` 与 CAN 总线注册 `EffortJointInterface`）。
+  * **运行期依赖精确声明**：`package.xml` 对编译与运行均需用到的接口/消息包（如 `controller_interface`、`rm_msgs`、`std_msgs`）使用 `<depend>`，而对仅在 `launch` / `config` 启动阶段调用的 `rm_hw`、`controller_manager`、`joint_state_controller`、`robot_state_publisher`、`xacro`、`teleop_twist_keyboard` 均使用 `<exec_depend>` 声明，保持编译依赖最小化。
 
 ### 3.2 三段式电机过温保护（控温限制函数）
 
@@ -137,10 +141,15 @@ angular: {x: 0.0, y: 0.0, z: 0.4}"
 ```
 
 ### 5.5 状态观测、模式切换与温控测试
-* **PID 阶跃响应曲线观测 (`rqt_plot`)**：
-  ```bash
-  rqt_plot /controller/hero_chassis_controller/lf_target_vel/data /controller/hero_chassis_controller/lf_actual_vel/data
-  ```
+* **运行数据与 PID 响应曲线观测 (`PlotJuggler` / `rqt_plot`)**：
+  * 实车与仿真推荐使用 `PlotJuggler`（开启 ROS Topic Subscriber，订阅 `/actuator_states`、`/joint_states` 以及 `/controller/hero_chassis_controller/lf_target_vel`、`lf_actual_vel`、`motor_temp`、`thermal_k` 等话题，实时对比期望转速、实际转速、力矩电流与电机温度）：
+    ```bash
+    rosrun plotjuggler plotjuggler
+    ```
+  * 也可使用轻量级 `rqt_plot` 快速查看单轮阶跃响应：
+    ```bash
+    rqt_plot /controller/hero_chassis_controller/lf_target_vel/data /controller/hero_chassis_controller/lf_actual_vel/data
+    ```
 * **里程计与 TF 树观测 (`rviz`)**：
   启动 `rviz`，将 `Fixed Frame` 设为 `odom`，添加 `TF` 与 `Odometry`（话题 `/odom`）即可实时观测底盘航位推算轨迹。
 * **底盘坐标系 (`base`) / 全局坐标系 (`global`) 模式切换**：
