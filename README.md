@@ -1,7 +1,7 @@
 # Hero Chassis Controller (英雄机器人麦克纳姆轮底盘控制器)
 
 * **作者 (Author)**: lilinle1
-* **开发环境**: Ubuntu (Legion Y7000P) + Docker (`my_ros_noetic:v1`) + CLion (Docker Toolchain)
+* **开发环境**: Ubuntu (2024) + Docker (`my_ros_noetic:v1`) + CLion (Docker Toolchain)
 * **仓库地址**: `https://github.com/lilinle1/hero_chassis_controller`
 
 ## 1. 考核指标完成情况总览
@@ -99,7 +99,7 @@ v_y &= \frac{R}{4} (-\omega_{lf} + \omega_{rf} + \omega_{lb} - \omega_{rb}) \\
 2. **仿真时间重置（Reset Time）导致看门狗锁死问题修复**：
    最初在 `/cmd_vel` 回调函数中使用 `ros::Time::now()` 记录时间戳，当在 Gazebo 中重置时间或跨终端发布指令存在微小钟差时，易导致 `(time - last_cmd_time_).toSec()` 出现负数或异常跳变。后续改为通过布尔标志位 `new_cmd_received_` 在 `update(time, period)` 中统一使用物理引擎传入的 `time` 更新时间戳，并采用绝对值判断 `std::abs(...) > cmd_vel_timeout_`，彻底消除了重置仿真后的锁死现象。
 3. **PID 参数整定与斜坡加速度配合**：
-   测试过高的比例增益（如 $P=18.0, I=1.5$）在阶跃启动时易触发电机最大力矩饱和（URDF 中 `max_effort="5"`）并引发底盘打滑。最终整定为 $P=2.0, I=0.0, D=0.0$，并配合 `max_linear_acc: 4.5`、`max_angular_acc: 6.0` 的斜坡加速度限制器，实现了无超调、低纹波的平滑加减速跟随。
+   测试过高的比例增益（如 $P=18.0, I=1.5$）在阶跃启动时易触发电机最大力矩饱和（URDF 中 `max_effort="5"`）并引发底盘打滑。最终整定为 $P=2.0, I=0.0, D=0.0$（仿真；实车整定不同，见 §3.1：p=0.9、i=0.06、d=0.0），并配合 `max_linear_acc: 4.5`、`max_angular_acc: 6.0` 的斜坡加速度限制器，实现了无超调、低纹波的平滑加减速跟随。
 4. **YAML 格式解析排错**：
    排查了 `rosparam` 对键值对冒号后缺少空格导致报 `No p gain specified for pid` 的问题，规范了 `config/controllers.yaml` 中 PID 参数字典的键值语法。
 
