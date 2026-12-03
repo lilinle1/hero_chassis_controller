@@ -4,8 +4,7 @@
 #ifndef HERO_CHASSIS_CONTROLLER_HERO_CHASSIS_CONTROLLER_H
 #define HERO_CHASSIS_CONTROLLER_HERO_CHASSIS_CONTROLLER_H
 
-#include <atomic>
-#include <mutex>
+#include <mutex>  // NOLINT(build/c++11)
 #include <string>
 #include <vector>
 #include <ros/ros.h>

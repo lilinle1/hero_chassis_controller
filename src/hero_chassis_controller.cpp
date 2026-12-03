@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cmath>
 #include <string>
+#include <vector>
 #include <pluginlib/class_list_macros.hpp>
 
 namespace hero_chassis_controller
@@ -30,10 +31,12 @@ bool HeroChassisController::init(hardware_interface::EffortJointInterface* effor
   controller_nh.param("temp_resume", temp_resume_, 65.0);
   controller_nh.param("temp_k_min", k_min_, 0.3);
   controller_nh.param("temp_timeout", temp_timeout_, 1.0);
-  controller_nh.param<std::vector<std::string>>(
-      "motor_names", motor_names_,
-      std::vector<std::string>{ "left_front_wheel_motor", "right_front_wheel_motor", "left_back_wheel_motor",
-                                "right_back_wheel_motor" });
+  std::vector<std::string> default_motor_names;
+  default_motor_names.push_back("left_front_wheel_motor");
+  default_motor_names.push_back("right_front_wheel_motor");
+  default_motor_names.push_back("left_back_wheel_motor");
+  default_motor_names.push_back("right_back_wheel_motor");
+  controller_nh.param<std::vector<std::string>>("motor_names", motor_names_, default_motor_names);
   if (!(temp_warn_ < temp_resume_ && temp_resume_ < temp_max_) || k_min_ < 0.0 || k_min_ > 1.0)
   {
     ROS_ERROR("Invalid thermal params: need temp_warn(%.1f) < temp_resume(%.1f) < temp_max(%.1f), 0<=temp_k_min<=1",

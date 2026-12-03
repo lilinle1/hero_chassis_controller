@@ -49,4 +49,7 @@ target_link_libraries(${PROJECT_NAME}
   ${catkin_LIBRARIES}
 )
 
-roslint_cpp()
+roslint_cpp(
+  include/hero_chassis_controller/hero_chassis_controller.h
+  src/hero_chassis_controller.cpp
+)
